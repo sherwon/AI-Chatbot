@@ -25,6 +25,10 @@ interface OpenRouterChoice {
 
 interface OpenRouterResponse {
   choices?: OpenRouterChoice[];
+  error?: {
+    message?: string;
+    code?: number;
+  };
 }
 
 interface ChatRequestBody {
@@ -73,9 +77,14 @@ app.post(
       const apiKey = process.env.OPENROUTER_API_KEY;
 
       if (!apiKey) {
+        console.error("❌ API key not configured in environment variables");
         res.status(500).json({ error: "API key not configured" });
         return;
       }
+
+      console.log("📤 Sending request to OpenRouter API...");
+      console.log("Model:", "deepseek/deepseek-r1-0528:free");
+      console.log("Question:", question);
 
       const response = await fetch(
         "https://openrouter.ai/api/v1/chat/completions",
@@ -84,6 +93,8 @@ app.post(
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
+            "HTTP-Referer": "https://sherwin-ai-chatbot.vercel.app",
+            "X-Title": "Sherwin AI Resume Chatbot",
           },
           body: JSON.stringify({
             model: "deepseek/deepseek-r1-0528:free",
@@ -97,15 +108,52 @@ app.post(
         }
       );
 
-      const data = (await response.json()) as OpenRouterResponse;
-      const answer =
-        data?.choices?.[0]?.message?.content ||
-        "Sorry, I couldn't find the info.";
+      console.log("📥 Response status:", response.status, response.statusText);
 
-      res.json({ answer });
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("❌ OpenRouter API error:", errorText);
+        res.status(500).json({
+          error: `OpenRouter API error: ${response.status} - ${errorText}`
+        });
+        return;
+      }
+
+      const data = (await response.json()) as OpenRouterResponse;
+      console.log("📦 Full API response:", JSON.stringify(data, null, 2));
+
+      // Check for API-level errors
+      if (data.error) {
+        console.error("❌ OpenRouter returned error:", data.error);
+        res.status(500).json({
+          error: `OpenRouter error: ${data.error.message || "Unknown error"}`
+        });
+        return;
+      }
+
+      // Extract answer with detailed logging
+      if (!data.choices || data.choices.length === 0) {
+        console.error("❌ No choices in response");
+        res.status(500).json({ error: "No response from AI model" });
+        return;
+      }
+
+      const messageContent = data.choices[0]?.message?.content;
+
+      if (!messageContent) {
+        console.error("❌ No content in message");
+        res.status(500).json({ error: "Empty response from AI model" });
+        return;
+      }
+
+      console.log("✅ Successfully generated answer");
+      res.json({ answer: messageContent });
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: "Error contacting OpenRouter API" });
+      console.error("❌ Unexpected error:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      res.status(500).json({
+        error: `Error contacting OpenRouter API: ${errorMessage}`
+      });
     }
   }
 );
