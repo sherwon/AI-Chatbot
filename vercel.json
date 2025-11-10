@@ -2,14 +2,14 @@
   "version": 2,
   "builds": [
     {
-      "src": "api/chat.js",
+      "src": "api/chat.ts",
       "use": "@vercel/node"
     }
   ],
   "routes": [
     {
       "src": "/api/(.*)",
-      "dest": "api/chat.js"
+      "dest": "api/chat.ts"
     }
   ]
 }
